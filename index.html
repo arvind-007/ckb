@@ -33,6 +33,22 @@
     #head { right: 14px; width: auto; }
     #card { top: auto; bottom: 70px; left: 14px; right: 14px; width: auto; max-height: 40vh; }
   }
+  /* phones, either way up: the tree gets the screen, details sit in a sheet at the bottom */
+  @media (max-width: 700px), (max-height: 500px) {
+    #head { top: 8px; left: 8px; right: auto; width: auto; padding: 6px 12px;
+      display: flex; gap: 8px; align-items: baseline; }
+    h1 { font-size: 15px; }
+    #stats { font-size: 11px; margin: 0; }
+    #search, #results { display: none; }
+    #bar { left: 0; right: 0; bottom: 0; transform: none; border-radius: 0; gap: 4px; padding: 6px; }
+    #bar > * { flex: 1; font-size: 13px; padding: 8px 2px; text-align: center; }
+    #card { top: auto; left: 0; right: 0; bottom: 49px; width: auto; max-height: 32vh; padding: 10px 12px;
+      border-radius: 14px 14px 0 0; }
+    #name { font-size: 17px; }
+    h2 { margin: 8px 0 4px; }
+    #path { display: flex; gap: 6px; overflow-x: auto; }
+    #path button { width: auto; flex: none; margin: 0; }
+  }
 </style>
 </head>
 <body>
@@ -64,6 +80,7 @@
 <script src="data.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
+const phone = matchMedia("(max-width: 700px), (max-height: 500px)"); // same test as the CSS
 
 /* ---------- family model ---------- */
 const people = new Map(data.map((o) => [o.id, { ...o, kids: [] }]));
@@ -154,9 +171,10 @@ function resize() {
 function fit() {
   const xs = list.map((p) => p.x), ys = list.map((p) => p.y);
   const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
-  view.k = Math.min((W - 60) / (maxX - minX), (H - 150) / (maxY - minY));
+  const side = phone.matches ? 20 : 60, ends = phone.matches ? 110 : 150; // room for the panels
+  view.k = Math.min((W - side) / (maxX - minX), (H - ends) / (maxY - minY));
   view.x = W / 2 - ((minX + maxX) / 2) * view.k;
-  view.y = (H - 60) / 2 - ((minY + maxY) / 2) * view.k;
+  view.y = (phone.matches ? H - 10 : H - 60) / 2 - ((minY + maxY) / 2) * view.k;
   redraw();
 }
 
@@ -259,10 +277,11 @@ function select(p, centre) {
     $("meta").textContent = describe(p);
     $("path").textContent = "";
     chain.forEach((q) => button(q, $("path"), `${q.depth + 1}. ${q.name}`));
-    if (centre) {
+    if (centre || phone.matches) { // on a phone the sheet could cover the tapped person
       view.k = Math.max(view.k, 1);
       view.x = W / 2 - p.x * view.k;
-      view.y = H / 2 - p.y * view.k;
+      const covered = phone.matches ? $("card").offsetHeight + 49 : 0;
+      view.y = (H - covered) / 2 - p.y * view.k;
     }
   }
   redraw();
