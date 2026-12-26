@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>वंश वृक्ष 3D</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: #dcecf6; color: #1d2233;
+    font-family: system-ui, "Noto Sans Devanagari", sans-serif; }
+  canvas { display: block; touch-action: none; }
+  .panel { position: fixed; background: rgba(255, 255, 255, .95); border: 1px solid #cfd6e4;
+    border-radius: 14px; box-shadow: 0 4px 18px rgba(30, 35, 70, .12); }
+  #head { top: 16px; left: 16px; padding: 14px 16px; width: 280px; }
+  h1 { font-size: 22px; color: #5a3b1d; }
+  #stats, .sub { font-size: 13px; color: #5b6178; margin-top: 4px; }
+  input { width: 100%; margin-top: 10px; padding: 9px 12px; border-radius: 9px; font: inherit; font-size: 14px;
+    border: 1px solid #c9cddc; }
+  #results { max-height: 40vh; overflow: auto; }
+  button, a.btn { font: inherit; font-size: 13px; color: inherit; cursor: pointer; border-radius: 8px;
+    text-decoration: none; background: #f5f6fa; border: 1px solid #d3d6e3; padding: 7px 11px; }
+  button:hover, a.btn:hover, button:focus-visible { background: #e6e9f5; }
+  #results button { display: block; width: 100%; text-align: left; margin-top: 6px; }
+  #results small { opacity: .65; }
+  #bar { bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; padding: 8px;
+    white-space: nowrap; }
+  #card { top: 16px; right: 16px; width: 290px; max-height: calc(100vh - 90px); overflow: auto; padding: 16px; }
+  #card[hidden] { display: none; }
+  #photo { width: 96px; height: 96px; object-fit: cover; border-radius: 50%; border: 3px solid #c58b3c; }
+  #name { font-size: 21px; margin-top: 8px; }
+  h2 { font-size: 12px; letter-spacing: .06em; color: #8a5a22; margin: 14px 0 4px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  #path button { display: block; width: 100%; text-align: left; margin-top: 4px; }
+  #close { position: absolute; top: 10px; right: 10px; }
+  #msg { position: fixed; inset: 0; display: grid; place-items: center; text-align: center; pointer-events: none; }
+  @media (max-width: 700px) {
+    #head { right: 16px; width: auto; }
+    #card { top: auto; bottom: 74px; left: 16px; right: 16px; width: auto; max-height: 45vh; }
+    #bar { gap: 4px; padding: 5px; }
+  }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="msg">वृक्ष उग रहा है…<br />(इंटरनेट आवश्यक है)</div>
+
+<div id="head" class="panel">
+  <h1>वंश वृक्ष</h1>
+  <div id="stats"></div>
+  <input id="search" type="search" placeholder="नाम खोजें…" autocomplete="off" />
+  <div id="results"></div>
+</div>
+
+<div id="card" class="panel" hidden>
+  <button id="close" aria-label="बंद करें">✕</button>
+  <img id="photo" alt="" />
+  <div id="name"></div>
+  <div id="meta" class="sub"></div>
+  <h2>संतान</h2>
+  <div id="kids" class="chips"></div>
+  <h2>वंशावली (मूल से)</h2>
+  <div id="path"></div>
+</div>
+
+<div id="bar" class="panel">
+  <button id="grow">🌱 फिर से उगाएँ</button>
+  <button id="spin">⏸ रोकें</button>
+  <button id="leaf">🍃 पत्ते</button>
+  <button id="home">⌂ पूरा</button>
+  <a class="btn" id="to2d" href="index.html">2D देखें</a>
+</div>
+
+<script src="data.js"></script>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+
+const $ = (id) => document.getElementById(id);
+const IMG = "https://arvind-007.github.io/ckb/imgs/";
+
+/* ---------- family model ---------- */
+const people = new Map(data.map((o) => [o.id, { ...o, kids: [] }]));
+let root;
+for (const p of people.values()) {
+  const parent = people.get(p.parent_id);
+  if (parent) { parent.kids.push(p); p.parent = parent; } else root = p;
+}
+let maxDepth = 0;
+(function measure(p, depth) {
+  p.depth = depth;
+  maxDepth = Math.max(maxDepth, depth);
+  p.kids.forEach((k) => measure(k, depth + 1));
+  p.leaves = p.kids.reduce((n, k) => n + k.leaves, 0) || 1;
+  p.size = p.kids.reduce((n, k) => n + k.size, 1);
+})(root, 0);
+
+/* ---------- layout: a round crown; each generation is one shell further out ---------- */
+const CROWN = new THREE.Vector3(0, 26, 0);
+const SHELL = [0, 4, 9, 15, 21, 27, 33, 39, 45, 50];
+const UP = new THREE.Vector3(0, 1, 0);
+const noise = (n) => (Math.sin(n * 127.1) * 43758.5453) % 1; // stable jitter
+
+// each family owns a patch of the dome (compass angle a0..a1, height u0..u1),
+// split among its children in proportion to their descendants
+(function place(p, a0, a1, u0, u1) {
+  if (p === root) p.pos = new THREE.Vector3(0, 9, 0);
+  else {
+    const a = (a0 + a1) / 2, u = (u0 + u1) / 2, flat = Math.sqrt(1 - u * u);
+    const dir = new THREE.Vector3(Math.cos(a) * flat, u, Math.sin(a) * flat);
+    dir.lerp(UP, Math.max(0, (4 - p.depth) * 0.3)).normalize(); // elders stay near the trunk
+    const r = SHELL[Math.min(p.depth, SHELL.length - 1)] * (1 + noise(p.id) * 0.08);
+    p.pos = dir.multiplyScalar(r).multiply(new THREE.Vector3(1.15, 0.9, 1.15)).add(CROWN);
+  }
+  const wide = (a1 - a0) * Math.sqrt(1 - ((u0 + u1) / 2) ** 2) > u1 - u0;
+  let done = 0;
+  for (const k of p.kids) {
+    const from = done / p.leaves, to = (done + k.leaves) / p.leaves;
+    done += k.leaves;
+    if (wide) place(k, a0 + (a1 - a0) * from, a0 + (a1 - a0) * to, u0, u1);
+    else place(k, a0, a1, u0 + (u1 - u0) * from, u0 + (u1 - u0) * to);
+  }
+})(root, 0, Math.PI * 2, -0.12, 0.96);
+
+/* ---------- scene ---------- */
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xdcecf6);
+const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.5, 1500);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.autoRotate = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+controls.autoRotateSpeed = 0.4;
+controls.maxDistance = 450;
+controls.maxPolarAngle = Math.PI * 0.52; // stay above the ground
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a7a5c, 2.2));
+const sun = new THREE.DirectionalLight(0xffffff, 1.4);
+sun.position.set(60, 120, 40);
+scene.add(sun);
+
+const lawn = new THREE.Mesh(new THREE.CircleGeometry(75, 96), new THREE.MeshLambertMaterial({ color: 0xb7d193 }));
+lawn.rotation.x = -Math.PI / 2;
+lawn.position.y = -2;
+scene.add(lawn);
+
+/* ---------- branches ---------- */
+const grow = { value: 0 }; // generations grown so far
+
+function limb(a, b, r0, r1) {
+  const lift = a.clone().lerp(b, 0.3);
+  lift.y += a.distanceTo(b) * 0.22;
+  const bend = a.clone().lerp(b, 0.7);
+  bend.y += a.distanceTo(b) * 0.1;
+  const curve = new THREE.CubicBezierCurve3(a, lift, bend, b);
+  const SEG = 14, SIDES = 7;
+  const geo = new THREE.TubeGeometry(curve, SEG, 1, SIDES, false);
+  const pos = geo.attributes.position, v = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let i = 0; i <= SEG; i++) {
+    curve.getPointAt(i / SEG, c);
+    const r = r0 + (r1 - r0) * (i / SEG);
+    for (let j = 0; j <= SIDES; j++) {
+      const n = i * (SIDES + 1) + j;
+      v.fromBufferAttribute(pos, n).sub(c).multiplyScalar(r).add(c);
+      pos.setXYZ(n, v.x, v.y, v.z);
+    }
+  }
+  return geo;
+}
+
+// adds a per-vertex "time" so the shader can reveal the tree generation by generation
+function stamp(geo, from, color) {
+  const uv = geo.attributes.uv, n = uv.count;
+  const t = new Float32Array(n), col = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    t[i] = from + uv.getX(i);
+    color.toArray(col, i * 3);
+  }
+  geo.setAttribute("aT", new THREE.BufferAttribute(t, 1));
+  geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  return geo;
+}
+
+function revealing(material) {
+  material.onBeforeCompile = (s) => {
+    s.uniforms.uGrow = grow;
+    s.vertexShader = "attribute float aT; varying float vT;\n" +
+      s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vT = aT;");
+    s.fragmentShader = "uniform float uGrow; varying float vT;\n" +
+      s.fragmentShader.replace("void main() {", "void main() {\n if (vT > uGrow) discard;");
+  };
+  return material;
+}
+
+const thick = (p) => 0.1 + Math.pow(p.size, 0.55) * 0.11;
+const bark = new THREE.Color(0x6e4a2c), twig = new THREE.Color(0x8d6a45);
+const wood = [];
+wood.push(stamp(limb(new THREE.Vector3(0, -2, 0), root.pos, 6, thick(root)), -1, bark));
+for (const p of people.values()) {
+  if (!p.parent) continue;
+  const color = bark.clone().lerp(twig, p.depth / maxDepth);
+  wood.push(stamp(limb(p.parent.pos, p.pos, thick(p.parent) * 0.75, thick(p)), p.depth - 1, color));
+}
+for (let i = 0; i < 9; i++) { // surface roots
+  const a = (i / 9) * Math.PI * 2 + noise(i);
+  const end = new THREE.Vector3(Math.cos(a) * 15, -2, Math.sin(a) * 15);
+  wood.push(stamp(limb(new THREE.Vector3(0, 3, 0), end, 2.6, 0.2), -1, bark));
+}
+scene.add(new THREE.Mesh(mergeGeometries(wood),
+  revealing(new THREE.MeshLambertMaterial({ vertexColors: true }))));
+
+/* ---------- foliage around the younger generations ---------- */
+const sprigs = [];
+let seed = 1;
+const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647; // same crown every visit
+for (const p of people.values()) {
+  if (p.depth < 4) continue;
+  for (let i = p.kids.length ? 10 : 26; i > 0; i--) {
+    const offset = new THREE.Vector3().randomDirection().multiplyScalar(1.2 + rand() * 2.8);
+    sprigs.push({ at: p.pos.clone().add(offset), depth: p.depth, size: 0.7 + rand() * 0.6 });
+  }
+}
+const leafShape = new THREE.CircleGeometry(1, 7).scale(0.55, 1, 1);
+const leafMat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, transparent: true, opacity: 0.85 });
+const foliage = new THREE.InstancedMesh(leafShape, leafMat, sprigs.length);
+const dummy = new THREE.Object3D();
+sprigs.forEach((s, i) => {
+  s.turn = new THREE.Euler(rand() * 6.3, rand() * 6.3, rand() * 6.3);
+  foliage.setColorAt(i, new THREE.Color().setHSL(0.24 + rand() * 0.09, 0.45, 0.33 + rand() * 0.18));
+});
+foliage.frustumCulled = false;
+scene.add(foliage);
+
+/* ---------- people: green = living, red = passed (same as the 2D page) ---------- */
+const list = [...people.values()].sort((a, b) => a.depth - b.depth);
+const orbs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), new THREE.MeshLambertMaterial(), list.length);
+const orbSize = (p) => (p === root ? 2.6 : 0.55 + Math.min(Math.sqrt(p.kids.length) * 0.2, 0.6));
+list.forEach((p, i) => {
+  p.index = i;
+  orbs.setColorAt(i, new THREE.Color(p === root ? 0xf0a323 : p.dead ? 0xc62f26 : 0x17803d));
+});
+orbs.frustumCulled = false;
+scene.add(orbs);
+
+let shown = -99;
+function updateGrowth() {
+  if (shown === grow.value) return;
+  shown = grow.value;
+  const scaleAt = (depth) => Math.max(THREE.MathUtils.clamp((grow.value - depth) * 2 + 1, 0, 1), 0.0001);
+  dummy.rotation.set(0, 0, 0);
+  for (const p of list) {
+    dummy.position.copy(p.pos);
+    dummy.scale.setScalar(scaleAt(p.depth) * orbSize(p));
+    dummy.updateMatrix();
+    orbs.setMatrixAt(p.index, dummy.matrix);
+  }
+  sprigs.forEach((s, i) => {
+    dummy.position.copy(s.at);
+    dummy.rotation.copy(s.turn);
+    dummy.scale.setScalar(scaleAt(s.depth) * s.size);
+    dummy.updateMatrix();
+    foliage.setMatrixAt(i, dummy.matrix);
+  });
+  orbs.instanceMatrix.needsUpdate = foliage.instanceMatrix.needsUpdate = true;
+  orbs.boundingSphere = null; // recomputed by the next raycast
+}
+
+/* ---------- name tags: solid, same size on screen at any zoom ---------- */
+const TAG_H = 22; // css pixels
+const FONT = "600 28px system-ui, 'Noto Sans Devanagari', sans-serif";
+function tag(p) {
+  const c = document.createElement("canvas"), x = c.getContext("2d");
+  x.font = FONT;
+  c.width = Math.ceil(x.measureText(p.name).width) + 24;
+  c.height = TAG_H * 2;
+  x.font = FONT;
+  x.textBaseline = "middle";
+  x.fillStyle = "#fff";
+  x.strokeStyle = p === root ? "#c57f0e" : p.dead ? "#c62f26" : "#17803d";
+  x.lineWidth = 3;
+  x.beginPath();
+  x.roundRect(2, 2, c.width - 4, c.height - 4, 12);
+  x.fill();
+  x.stroke();
+  x.fillStyle = "#14182a";
+  x.fillText(p.name, 12, c.height / 2 + 1);
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial(
+    { map, transparent: true, depthTest: false, sizeAttenuation: false }));
+  s.center.set(0.5, -0.35); // sit just above the person
+  s.renderOrder = 10;
+  s.userData.width = c.width / 2;
+  return s;
+}
+for (const p of list) {
+  p.label = tag(p);
+  p.label.position.copy(p.pos);
+  scene.add(p.label);
+}
+function sizeTags() {
+  const unit = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / innerHeight; // world units per pixel
+  for (const p of list) p.label.scale.set(p.label.userData.width * unit, TAG_H * unit, 1);
+}
+sizeTags();
+
+// show as many names as fit without covering each other, most important first
+const screen = new THREE.Vector3();
+function declutter() {
+  const taken = [];
+  const rank = (p) => (p === selected ? -100 : lineage.has(p) ? -50 : 0) + p.depth * 10 - Math.min(p.size, 9);
+  const order = [...list].sort((a, b) => rank(a) - rank(b));
+  for (const p of order) {
+    p.label.visible = false;
+    if (grow.value < p.depth || (selected && !lineage.has(p))) continue;
+    screen.copy(p.pos).project(camera);
+    if (screen.z > 1) continue;
+    const x = ((screen.x + 1) / 2) * innerWidth, y = ((1 - screen.y) / 2) * innerHeight;
+    const w = p.label.userData.width;
+    // above the person; names on the chosen line may also move below or beside
+    const spots = lineage.has(p) ? [[0.5, -0.35], [0.5, 1.35], [-0.08, 0.5], [1.08, 0.5]] : [[0.5, -0.35]];
+    for (const [cx, cy] of spots) {
+      const left = x - cx * w, top = y - (1 - cy) * TAG_H;
+      const box = [left, top, left + w, top + TAG_H];
+      if (taken.some((t) => box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1])) continue;
+      taken.push(box);
+      p.label.center.set(cx, cy);
+      p.label.visible = true;
+      break;
+    }
+  }
+}
+
+/* ---------- selection ---------- */
+let selected = null, lineage = new Set(), trail = null, flight = null;
+
+function flyTo(position, target) {
+  flight = { position, target };
+}
+
+function home() {
+  const fit = Math.max(1, 1.3 / camera.aspect);
+  flyTo(new THREE.Vector3(0, 52, 170 * fit), new THREE.Vector3(0, 30, 0));
+}
+
+function chip(p, parentEl, text = p.name) {
+  const b = document.createElement("button");
+  b.textContent = text;
+  b.onclick = () => select(p);
+  parentEl.append(b);
+  return b;
+}
+
+const lifeText = (p) => {
+  const bits = [`पीढ़ी ${p.depth + 1}`];
+  if (p.yob) bits.push(`${p.yob}${p.yod ? "–" + p.yod : ""}`);
+  if (p.yob && (p.yod || !p.dead)) bits.push(`आयु ${(p.yod || new Date().getFullYear()) - p.yob}`);
+  bits.push(p.dead ? "दिवंगत" : "वर्तमान");
+  if (p.size > 1) bits.push(`${p.size - 1} वंशज`);
+  return bits.join(" · ");
+};
+
+function clearSelection() {
+  selected = null;
+  lineage = new Set();
+  if (trail) { scene.remove(trail); trail.geometry.dispose(); trail = null; }
+  leafMat.opacity = 0.85;
+  $("card").hidden = true;
+  $("to2d").href = "index.html";
+}
+
+// same stand-in pictures as the main page: by age if known, otherwise by generation
+function placeholder(p) {
+  if (p === root) return "do.jpg";
+  const age = p.yob ? (p.yod || new Date().getFullYear()) - p.yob : 0;
+  if (age) return age <= 15 ? "dk.jpg" : age <= 50 ? "dy.jpg" : "do.jpg";
+  return p.depth > 7 ? "dk.jpg" : p.depth > 5 ? "dyo.jpg" : p.depth > 3 ? "doo.jpg" : "do.jpg";
+}
+
+function select(p) {
+  clearSelection();
+  selected = p;
+  grow.value = Math.max(grow.value, maxDepth + 1);
+  const chain = [];
+  for (let q = p; q; q = q.parent) chain.unshift(q);
+  lineage = new Set([...chain, ...p.kids]);
+  leafMat.opacity = 0.18; // thin the leaves so the path shows
+  $("to2d").href = `index.html#id=${p.id}`;
+
+  if (chain.length > 1) {
+    const curve = new THREE.CatmullRomCurve3(chain.map((q) => q.pos), false, "centripetal");
+    trail = new THREE.Mesh(new THREE.TubeGeometry(curve, chain.length * 24, 0.45, 8),
+      new THREE.MeshBasicMaterial({ color: 0xff8a00, depthTest: false, transparent: true, opacity: 0.9 }));
+    scene.add(trail);
+  }
+
+  $("card").hidden = false;
+  $("photo").onerror = () => { $("photo").onerror = null; $("photo").src = IMG + placeholder(p); };
+  $("photo").src = IMG + (p === root ? "do" : p.id) + ".jpg";
+  $("name").textContent = p.name;
+  $("meta").textContent = lifeText(p);
+  $("kids").textContent = p.kids.length ? "" : "—";
+  p.kids.forEach((k) => chip(k, $("kids")));
+  $("path").textContent = "";
+  chain.forEach((q) => chip(q, $("path"), `${q.depth + 1}. ${q.name}`));
+
+  const out = p.pos.clone().setY(0).normalize();
+  if (!out.lengthSq()) out.set(0, 0, 1);
+  const target = p.pos.clone().lerp(CROWN, 0.35);
+  out.applyAxisAngle(UP, 1.1); // look from the side so the path spreads out
+  flyTo(target.clone().addScaledVector(out, 90).add(new THREE.Vector3(0, 22, 0)), target);
+  setSpin(false);
+}
+
+/* ---------- interaction ---------- */
+function setSpin(on) {
+  controls.autoRotate = on;
+  $("spin").textContent = on ? "⏸ रोकें" : "▶ घुमाएँ";
+}
+setSpin(controls.autoRotate);
+$("spin").onclick = () => setSpin(!controls.autoRotate);
+$("grow").onclick = () => { clearSelection(); home(); grow.value = 0; setSpin(true); };
+$("leaf").onclick = () => (foliage.visible = !foliage.visible);
+$("home").onclick = () => { clearSelection(); home(); };
+$("close").onclick = clearSelection;
+addEventListener("keydown", (e) => e.key === "Escape" && clearSelection());
+controls.addEventListener("start", () => (flight = null));
+
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
+function pick(e) {
+  mouse.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  ray.setFromCamera(mouse, camera);
+  const hit = ray.intersectObject(orbs)[0];
+  return hit ? list[hit.instanceId] : null;
+}
+let down = null;
+renderer.domElement.addEventListener("pointerdown", (e) => (down = [e.clientX, e.clientY]));
+renderer.domElement.addEventListener("pointerup", (e) => {
+  if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return; // was a drag
+  const p = pick(e);
+  if (p) select(p);
+});
+renderer.domElement.addEventListener("pointermove", (e) => {
+  renderer.domElement.style.cursor = pick(e) ? "pointer" : "grab";
+});
+
+$("search").oninput = () => {
+  const q = $("search").value.trim();
+  $("results").textContent = "";
+  if (!q) return;
+  list.filter((p) => p.name.includes(q)).slice(0, 12).forEach((p) => {
+    const b = chip(p, $("results"));
+    const small = document.createElement("small");
+    small.textContent = `  पीढ़ी ${p.depth + 1}${p.parent && p.parent !== root ? " · ↑ " + p.parent.name : ""}`;
+    b.append(small);
+  });
+  if (!$("results").children.length) $("results").textContent = "कोई नाम नहीं मिला";
+};
+
+addEventListener("resize", () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  sizeTags();
+});
+
+/* ---------- loop ---------- */
+$("stats").textContent =
+  `${maxDepth + 1} पीढ़ियाँ · कुल ${data.length} · वर्तमान ${data.filter((o) => !o.dead).length}`;
+camera.position.set(0, 35, 100);
+controls.target.set(0, 20, 0);
+home();
+
+// tree3d.html#id=30 opens straight on one person, fully grown
+const linked = people.get(Number(new URLSearchParams(location.hash.slice(1)).get("id")));
+if (linked) {
+  select(linked);
+  camera.position.copy(flight.position);
+  controls.target.copy(flight.target);
+}
+
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  grow.value = Math.min(grow.value + dt * 1.6, maxDepth + 1);
+  updateGrowth();
+
+  if (flight) {
+    const k = 1 - Math.exp(-dt * 3);
+    camera.position.lerp(flight.position, k);
+    controls.target.lerp(flight.target, k);
+    if (camera.position.distanceTo(flight.position) < 0.5) flight = null;
+  }
+  controls.update();
+  declutter();
+  renderer.render(scene, camera);
+});
+$("msg").remove();
+</script>
+</body>
+</html>

@@ -1,58 +1,334 @@
-<html>
-  <head>
-    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
-    <meta content="text/html; charset=UTF-8" http-equiv="Content-Type" />
-    <link rel="stylesheet" href="style.css" />
-    <link
-      rel="stylesheet"
-      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.3/css/all.min.css"
-      integrity="sha512-iBBXm8fW90+nuLcSKlbmrPcLa0OT92xO1BIsZ+ywDWZCvqsWgccV3gFoRBv0z+8dLJgyAHIhR35VZc2oM/gI1w=="
-      crossorigin="anonymous"
-      referrerpolicy="no-referrer"
-    />
-    <script
-      src="https://code.jquery.com/jquery-3.6.0.min.js"
-      integrity="sha256-/xUj+3OJU5yExlq6GSYGSHk7tPXikynS7ogEvDej/m4="
-      crossorigin="anonymous"
-    ></script>
-  </head>
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>वंश वृक्ष 2D</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: #fff; color: #1d2233;
+    font-family: system-ui, "Noto Sans Devanagari", sans-serif; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+  .panel { position: fixed; background: #fff; border: 1px solid #d8dbe6; border-radius: 12px;
+    box-shadow: 0 4px 18px rgba(30, 35, 70, .1); }
+  #head { top: 14px; left: 14px; width: 270px; padding: 12px 14px; }
+  h1 { font-size: 20px; }
+  .sub { font-size: 13px; color: #5b6178; margin-top: 3px; }
+  input { width: 100%; margin-top: 10px; padding: 8px 11px; font: inherit; font-size: 14px;
+    border: 1px solid #c9cddc; border-radius: 8px; }
+  #results { max-height: 45vh; overflow: auto; }
+  button, a.btn { font: inherit; font-size: 14px; color: inherit; cursor: pointer; text-decoration: none;
+    background: #f5f6fa; border: 1px solid #d3d6e3; border-radius: 8px; padding: 7px 12px; }
+  button:hover, a.btn:hover, button:focus-visible { background: #e6e9f5; }
+  #results button { display: block; width: 100%; text-align: left; margin-top: 5px; }
+  #bar { bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 7px; padding: 7px;
+    white-space: nowrap; }
+  #card { top: 14px; right: 14px; width: 280px; max-height: calc(100vh - 90px); overflow: auto; padding: 14px; }
+  #card[hidden] { display: none; }
+  #name { font-size: 20px; padding-right: 36px; }
+  #close { position: absolute; top: 8px; right: 8px; }
+  #path button { display: block; width: 100%; text-align: left; margin-top: 4px; }
+  h2 { font-size: 12px; color: #5b6178; margin: 12px 0 2px; }
+  @media (max-width: 700px) {
+    #head { right: 14px; width: auto; }
+    #card { top: auto; bottom: 70px; left: 14px; right: 14px; width: auto; max-height: 40vh; }
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
 
-  <body>
-    <div class="controls">
-      <button name="btn-show-all" id="btn-show-all">+ All</button>
-      <button name="btn-hide-all" id="btn-hide-all">- All</button>
-    </div>
-    <div class="top-fixed-bar">
-      <div>
-        <marquee class="btn" name="btn-add-new" id="btn-add-new"
-          >किसी सदस्य को जोड़ने के लिए उसकी डिटेल इस नंबर पर व्हाट्स अप्प करे
-          9782447604 (अरविन्द) या जांगिड़ समाज के ग्रुप में भेजे</marquee
-        >
-      </div>
-      <div class="total">
-        कुल :
-        <div id="total">0</div>
-        वर्तमान:
-        <div id="total_alive">0</div>
-      </div>
-    </div>
+<div id="head" class="panel">
+  <h1>वंश वृक्ष</h1>
+  <div id="stats" class="sub"></div>
+  <input id="search" type="search" placeholder="नाम खोजें…" autocomplete="off" />
+  <div id="results"></div>
+</div>
 
-    <nav class="nav">
-      <ul>
-        <li id="root">
-          <a class="dead">
-            <img
-              src="https://arvind-007.github.io/ckb/imgs/do.jpg"
-              style="height: 70px; width: 100%"
-            />
-            <span style="display: block; width: 100%; padding: 5px 10px"
-              >सलूण गाँव (नागौर) से आये हुए</span
-            >
-          </a>
-        </li>
-      </ul>
-    </nav>
-    <script src="data.js"></script>
-    <script src="script.js"></script>
-  </body>
+<div id="card" class="panel" hidden>
+  <button id="close" aria-label="बंद करें">✕</button>
+  <div id="name"></div>
+  <div id="meta" class="sub"></div>
+  <h2>वंशावली (मूल से)</h2>
+  <div id="path"></div>
+</div>
+
+<div id="bar" class="panel">
+  <button id="out" aria-label="छोटा करें">−</button>
+  <button id="in" aria-label="बड़ा करें">+</button>
+  <button id="fit">⌂ पूरा</button>
+  <a class="btn" id="to3d" href="tree3d.html">3D देखें</a>
+  <a class="btn" href="legacy.html">पुराना पेज</a>
+</div>
+
+<script src="data.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+
+/* ---------- family model ---------- */
+const people = new Map(data.map((o) => [o.id, { ...o, kids: [] }]));
+let root;
+for (const p of people.values()) {
+  const parent = people.get(p.parent_id);
+  if (parent) { parent.kids.push(p); p.parent = parent; } else root = p;
+}
+const list = [];
+(function walk(p, depth) {
+  p.depth = depth;
+  list.push(p);
+  p.kids.forEach((k) => walk(k, depth + 1));
+  p.size = p.kids.reduce((n, k) => n + k.size, 1);
+})(root, 0);
+const maxDepth = Math.max(...list.map((p) => p.depth));
+
+/* ---------- layout: founder in the middle, each family a star around its parent ---------- */
+// start from a radial fan (no crossing lines), then let springs and repulsion even it out
+(function fan(p, from, to) {
+  const a = (from + to) / 2;
+  p.x = Math.cos(a) * p.depth * 140;
+  p.y = Math.sin(a) * p.depth * 140;
+  const total = p.kids.reduce((n, k) => n + Math.sqrt(k.size), 0);
+  let start = from;
+  for (const k of p.kids) {
+    const span = ((to - from) * Math.sqrt(k.size)) / total;
+    fan(k, start, start + span);
+    start += span;
+  }
+})(root, 0, Math.PI * 2);
+
+const STEPS = 500;
+for (let step = 0; step < STEPS; step++) {
+  const heat = 30 * (1 - step / STEPS) + 1; // furthest a node may move this round
+  for (const p of list) p.fx = p.fy = 0;
+  for (let i = 0; i < list.length; i++) {
+    const p = list[i];
+    for (let j = i + 1; j < list.length; j++) {
+      const q = list[j];
+      const dx = p.x - q.x, dy = p.y - q.y, d2 = dx * dx + dy * dy || 1;
+      if (d2 > 250000) continue;
+      const push = 1600 / d2;
+      p.fx += dx * push; p.fy += dy * push;
+      q.fx -= dx * push; q.fy -= dy * push;
+    }
+  }
+  for (const p of list) {
+    if (!p.parent) continue;
+    const q = p.parent, dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 1;
+    const rest = 45 + 13 * Math.sqrt(p.size - 1); // bigger branches sit further out
+    const pull = ((d - rest) / d) * 0.25;
+    p.fx += dx * pull; p.fy += dy * pull;
+    q.fx -= dx * pull; q.fy -= dy * pull;
+  }
+  for (const p of list) {
+    if (p === root) continue;
+    const f = Math.hypot(p.fx, p.fy) || 1, move = Math.min(f, heat);
+    p.x += (p.fx / f) * move;
+    p.y += (p.fy / f) * move;
+  }
+}
+
+// colour by generation
+const COLORS = ["#262262", "#e26d33", "#4fb3f6", "#f5cb5c", "#2f9e6e",
+  "#8e5bc0", "#d9486e", "#1f8a9e", "#a0782c", "#3b4a8c"];
+
+/* ---------- view ---------- */
+const canvas = $("c"), g = canvas.getContext("2d");
+let W, H, view = { x: 0, y: 0, k: 1 }, selected = null, lineage = new Set(), queued = false;
+
+function redraw() {
+  if (queued) return;
+  queued = true;
+  requestAnimationFrame(draw);
+}
+
+function resize() {
+  const ratio = devicePixelRatio || 1;
+  W = innerWidth;
+  H = innerHeight;
+  canvas.width = W * ratio;
+  canvas.height = H * ratio;
+  g.setTransform(ratio, 0, 0, ratio, 0, 0);
+  redraw();
+}
+
+function fit() {
+  const xs = list.map((p) => p.x), ys = list.map((p) => p.y);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  view.k = Math.min((W - 60) / (maxX - minX), (H - 150) / (maxY - minY));
+  view.x = W / 2 - ((minX + maxX) / 2) * view.k;
+  view.y = (H - 60) / 2 - ((minY + maxY) / 2) * view.k;
+  redraw();
+}
+
+function zoomAt(px, py, factor) {
+  const k = Math.min(6, Math.max(0.02, view.k * factor));
+  view.x = px - ((px - view.x) * k) / view.k;
+  view.y = py - ((py - view.y) * k) / view.k;
+  view.k = k;
+  redraw();
+}
+
+const sx = (p) => p.x * view.k + view.x;
+const sy = (p) => p.y * view.k + view.y;
+const half = () => Math.max(3, Math.min(11 * view.k, 14)); // node half-size on screen
+
+function draw() {
+  queued = false;
+  g.clearRect(0, 0, W, H);
+  const s = half();
+
+  // parent → child arrows
+  for (const p of list) {
+    if (!p.parent) continue;
+    const lit = lineage.has(p);
+    const x1 = sx(p.parent), y1 = sy(p.parent), x2 = sx(p), y2 = sy(p);
+    const a = Math.atan2(y2 - y1, x2 - x1);
+    const ex = x2 - Math.cos(a) * s * 1.35, ey = y2 - Math.sin(a) * s * 1.35;
+    g.strokeStyle = g.fillStyle = lit ? "#e0115f" : selected ? "#d5d7df" : "#8a8d99";
+    g.lineWidth = lit ? 3 : 1;
+    g.beginPath();
+    g.moveTo(x1, y1);
+    g.lineTo(ex, ey);
+    g.stroke();
+    if (s > 5) {
+      g.beginPath();
+      g.moveTo(ex, ey);
+      g.lineTo(ex - Math.cos(a - 0.4) * 7, ey - Math.sin(a - 0.4) * 7);
+      g.lineTo(ex - Math.cos(a + 0.4) * 7, ey - Math.sin(a + 0.4) * 7);
+      g.fill();
+    }
+  }
+
+  for (const p of list) {
+    g.globalAlpha = selected && !lineage.has(p) ? 0.3 : 1;
+    g.fillStyle = COLORS[p.depth % COLORS.length];
+    g.beginPath();
+    g.roundRect(sx(p) - s, sy(p) - s, s * 2, s * 2, s * 0.4);
+    g.fill();
+    if (p === selected) {
+      g.strokeStyle = "#e0115f";
+      g.lineWidth = 3;
+      g.stroke();
+    }
+  }
+  g.globalAlpha = 1;
+
+  // names: most important first, skip any that would cover one already drawn
+  g.font = "600 13px system-ui, 'Noto Sans Devanagari', sans-serif";
+  g.textAlign = "center";
+  g.textBaseline = "top";
+  const taken = [];
+  const order = [...list].sort((a, b) => lineage.has(b) - lineage.has(a) || a.depth - b.depth || b.size - a.size);
+  for (const p of order) {
+    const x = sx(p), y = sy(p) + s + 3;
+    if (x < -60 || x > W + 60 || y < -20 || y > H) continue;
+    const w = g.measureText(p.name).width + 6;
+    const box = [x - w / 2, y, x + w / 2, y + 17];
+    if (taken.some((t) => box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1])) continue;
+    taken.push(box);
+    g.fillStyle = "rgba(255,255,255,.88)";
+    g.fillRect(box[0], box[1], w, 17);
+    g.fillStyle = lineage.has(p) ? "#b00d4a" : p.dead ? "#a32d24" : "#1d2233";
+    g.fillText(p.name, x, y + 2);
+  }
+}
+
+/* ---------- selection ---------- */
+const describe = (p) => [`पीढ़ी ${p.depth + 1}`,
+  p.yob && `${p.yob}${p.yod ? "–" + p.yod : ""}`,
+  p.dead ? "दिवंगत" : "वर्तमान",
+  p.kids.length && `${p.kids.length} संतान`,
+  p.size > 1 && `${p.size - 1} वंशज`].filter(Boolean).join(" · ");
+
+function button(p, parentEl, text) {
+  const b = document.createElement("button");
+  b.textContent = text;
+  b.onclick = () => select(p, true);
+  parentEl.append(b);
+}
+
+function select(p, centre) {
+  selected = p;
+  const chain = [];
+  for (let q = p; q; q = q.parent) chain.unshift(q);
+  lineage = new Set(p ? [...chain, ...p.kids] : []);
+  $("card").hidden = !p;
+  $("to3d").href = p ? `tree3d.html#id=${p.id}` : "tree3d.html";
+  if (p) {
+    $("name").textContent = p.name;
+    $("meta").textContent = describe(p);
+    $("path").textContent = "";
+    chain.forEach((q) => button(q, $("path"), `${q.depth + 1}. ${q.name}`));
+    if (centre) {
+      view.k = Math.max(view.k, 1);
+      view.x = W / 2 - p.x * view.k;
+      view.y = H / 2 - p.y * view.k;
+    }
+  }
+  redraw();
+}
+
+/* ---------- mouse, touch, buttons ---------- */
+const pointers = new Map();
+let moved = 0;
+canvas.addEventListener("pointerdown", (e) => {
+  canvas.setPointerCapture(e.pointerId);
+  if (!pointers.size) moved = 0;
+  pointers.set(e.pointerId, e);
+});
+canvas.addEventListener("pointermove", (e) => {
+  const prev = pointers.get(e.pointerId);
+  if (!prev) return;
+  const other = [...pointers.values()].find((o) => o.pointerId !== e.pointerId);
+  pointers.set(e.pointerId, e);
+  const dx = e.clientX - prev.clientX, dy = e.clientY - prev.clientY;
+  moved += Math.abs(dx) + Math.abs(dy);
+  if (other) { // pinch
+    const before = Math.hypot(prev.clientX - other.clientX, prev.clientY - other.clientY);
+    const after = Math.hypot(e.clientX - other.clientX, e.clientY - other.clientY);
+    zoomAt((e.clientX + other.clientX) / 2, (e.clientY + other.clientY) / 2, after / (before || after));
+  } else {
+    view.x += dx;
+    view.y += dy;
+    redraw();
+  }
+});
+canvas.addEventListener("pointercancel", (e) => pointers.delete(e.pointerId));
+canvas.addEventListener("pointerup", (e) => {
+  pointers.delete(e.pointerId);
+  if (moved > 6 || pointers.size) return;
+  let best = null, bestD = Math.max(half() + 4, 10);
+  for (const p of list) {
+    const d = Math.hypot(sx(p) - e.clientX, sy(p) - e.clientY);
+    if (d < bestD) { best = p; bestD = d; }
+  }
+  select(best, false);
+});
+canvas.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)));
+}, { passive: false });
+$("in").onclick = () => zoomAt(W / 2, H / 2, 1.4);
+$("out").onclick = () => zoomAt(W / 2, H / 2, 1 / 1.4);
+$("fit").onclick = () => { select(null); fit(); };
+$("close").onclick = () => select(null);
+addEventListener("keydown", (e) => e.key === "Escape" && select(null));
+addEventListener("resize", resize);
+
+$("search").oninput = () => {
+  const q = $("search").value.trim();
+  $("results").textContent = "";
+  if (!q) return;
+  list.filter((p) => p.name.includes(q)).slice(0, 12).forEach((p) =>
+    button(p, $("results"), `${p.name} · पीढ़ी ${p.depth + 1}${p.parent && p.parent !== root ? " · ↑ " + p.parent.name : ""}`));
+  if (!$("results").children.length) $("results").textContent = "कोई नाम नहीं मिला";
+};
+
+$("stats").textContent = `${maxDepth + 1} पीढ़ियाँ · कुल ${list.length} · वर्तमान ${list.filter((p) => !p.dead).length}`;
+resize();
+fit();
+const linked = people.get(Number(new URLSearchParams(location.hash.slice(1)).get("id")));
+if (linked) select(linked, true);
+</script>
+</body>
 </html>

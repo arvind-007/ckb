@@ -28,7 +28,9 @@ var renderName = (ele, id) => {
       }
 
       const li = document.createElement("li");
-      li.innerHTML = `<a class="${cls}"><img src="${user_img}" onerror="load_default_img(this, ${age}, ${generation})"><span>${
+      li.innerHTML = `<a class="${cls}" data-pid="${
+        child.id
+      }"><img src="${user_img}" onerror="load_default_img(this, ${age}, ${generation})"><span>${
         child.name
       }${age ? ` (${age})` : ""}</span></a>`;
       renderName(li, child.id);
@@ -65,18 +67,38 @@ function load_default_img(ele, age, generation) {
   ele.src = default_img;
 }
 
+function getParentGenerations(id, gens = []) {
+  let obj = data.filter((o) => o.id == id)[0];
+  console.log(obj);
+  //push obj in the gens array in the beginning
+  gens.unshift(obj);
+  if (obj.parent_id != 0) {
+    gens = getParentGenerations(obj.parent_id, gens);
+  }
+  return gens;
+}
+
 $(function () {
   $("#btn-show-all").click(function () {
     $("ul").show();
   });
-  $("a").click(function () {
-    if ($(this).children("i").length > 0) {
+  $("a img").click(function () {
+    //Show detail in modal box
+    let id = $(this).parent().attr("data-pid");
+    //Fetch all parent generation of this person
+    let gens = getParentGenerations(id);
+    console.log(gens);
+  });
+  $("a span").click(function () {
+    console.log($(this).parent().children("i"));
+    if ($(this).parent().children("i").length > 0) {
       $(this)
+        .parent()
         .children("i")
         .toggleClass("fa-caret-up")
         .toggleClass("fa-caret-down");
     }
-    $(this).next("ul").toggle();
+    $(this).parent().next("ul").toggle();
   });
 
   $("li").each(function () {
@@ -92,6 +114,7 @@ $(function () {
   $("ul").eq(1).show();
   //$("body").scrollTo("0");
   console.log("total", data.length);
-  $("#total").text(data.length);
-  $("#total_alive").text(data.filter((o) => o.dead == 0).length);
+  $(".total").text(
+    `कुल: ${data.length} | वर्तमान: ${data.filter((o) => o.dead == 0).length}`
+  );
 });
