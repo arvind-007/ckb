@@ -3167,4 +3167,14 @@ var data = [
     yob: "",
     yod: "",
   },
+
+  {
+    id: 366,
+    name: "कबीर",
+    parent_id: 176,
+    image: "",
+    dead: 0,
+    yob: "2022",
+    yod: "",
+  },
 ];
